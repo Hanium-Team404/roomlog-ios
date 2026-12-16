@@ -108,30 +108,15 @@ struct NetworkClientTests {
 
     // MARK: - 세션 만료 (#232)
 
-    /// 여러 요청이 동시에 갱신을 요구해도 진행 중인 갱신 Task에 합류해 재발급은 한 번만 일어난다
-    @Test
-    func 동시_갱신_요청은_재발급을_한_번만_수행한다() async throws {
-        let tokenStore = InMemoryTokenStore(accessToken: "old-at", refreshToken: "old-rt")
-        let refreshService = GatedRefreshService()
-        let sut = NetworkClient(tokenStore: tokenStore, refreshService: refreshService)
-
-        let first = Task { try await sut.forceRefreshToken() }
-        await refreshService.waitUntilCalled()
-        let second = Task { try await sut.forceRefreshToken() }
-        // second가 진행 중인 갱신 Task에 합류할 시간을 준다
-        try await Task.sleep(for: .milliseconds(100))
-        refreshService.release(TokenPair(accessToken: "new-at", refreshToken: "new-rt"))
-
-        let firstPair = try await first.value
-        let secondPair = try await second.value
-        #expect(firstPair.accessToken == "new-at")
-        #expect(secondPair.accessToken == "new-at")
-        #expect(refreshService.refreshCallCount == 1)
-        #expect(tokenStore.savedPairs.count == 1)
+    /// 모든 호스트가 옛 토큰을 실은 첫 요청을 받을 때까지 기다린다. 끝나지 않으면 테스트의 timeLimit이 잡는다
+    private func waitUntilSent(to hosts: [String]) async {
+        while !Task.isCancelled, hosts.contains(where: { StubURLProtocol.requests(host: $0).isEmpty }) {
+            await Task.yield()
+        }
     }
 
     /// 동시에 401을 받은 요청들이 하나의 재발급을 공유하고 전부 새 토큰으로 재시도한다
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func 동시_401_요청은_전부_새_토큰으로_재시도한다() async throws {
         let hostA = "\(UUID().uuidString).roomlog.test"
         let hostB = "\(UUID().uuidString).roomlog.test"
@@ -144,18 +129,14 @@ struct NetworkClientTests {
 
         let requestA = Task { try await sut.request(URLRequest(url: URL(string: "https://\(hostA)/a")!)) }
         let requestB = Task { try await sut.request(URLRequest(url: URL(string: "https://\(hostB)/b")!)) }
-        await refreshService.waitUntilCalled()
-        // 두 요청 모두 첫 401을 받은 뒤에 갱신을 끝내야 재시도를 관찰할 수 있다
-        for _ in 0..<500 {
-            if !StubURLProtocol.requests(host: hostA).isEmpty, !StubURLProtocol.requests(host: hostB).isEmpty { break }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntilSent(to: [hostA, hostB])
         refreshService.release(TokenPair(accessToken: "new-at", refreshToken: "new-rt"))
 
         // 스텁은 재시도에도 401을 돌려주므로 두 요청 다 unauthorized로 끝난다
         await #expect(throws: NetworkError.self) { _ = try await requestA.value }
         await #expect(throws: NetworkError.self) { _ = try await requestB.value }
         #expect(refreshService.refreshCallCount == 1)
+        #expect(tokenStore.savedPairs.count == 1)
         #expect(StubURLProtocol.requests(host: hostA).map(\.authorization) == ["Bearer old-at", "Bearer new-at"])
         #expect(StubURLProtocol.requests(host: hostB).map(\.authorization) == ["Bearer old-at", "Bearer new-at"])
     }
@@ -177,27 +158,54 @@ struct NetworkClientTests {
         #expect(StubURLProtocol.requests(host: host).map(\.authorization) == ["Bearer old-at", "Bearer new-at"])
     }
 
-    /// 동시에 갱신을 기다리던 요청이 여럿이어도 재발급 거절 처리는 한 번만 일어난다
+    /// 이미 끝난 세션의 401이 늦게 도착해도 만료 처리를 반복하지 않는다. 그사이 저장된 새 로그인 토큰을 지울 수 있다
     @Test
+    func 토큰이_지워진_뒤_도착한_401은_만료로_처리하지_않는다() async throws {
+        let host = baseURL.host()!
+        let tokenStore = InMemoryTokenStore(accessToken: nil, refreshToken: nil, firstReadAccessToken: "old-at")
+        let recorder = ExpirationRecorder()
+        let sut = NetworkClient(
+            session: StubURLProtocol.makeSession(),
+            tokenStore: tokenStore,
+            refreshService: GatedRefreshService(),
+            onSessionExpired: { recorder.record() }
+        )
+
+        StubURLProtocol.register(host: host, statusCode: 401, body: Data())
+
+        await #expect(throws: NetworkError.self) {
+            _ = try await sut.request(URLRequest(url: baseURL.appending(path: "/me")))
+        }
+        #expect(StubURLProtocol.requests(host: host).map(\.authorization) == ["Bearer old-at"])
+        #expect(tokenStore.clearCallCount == 0)
+        #expect(recorder.count == 0)
+    }
+
+    /// 여러 요청이 함께 401을 받아도 재발급 거절 처리는 한 번만 일어난다
+    @Test(.timeLimit(.minutes(1)))
     func 재발급_거절은_토큰을_지우고_만료를_한_번만_알린다() async throws {
+        let hostA = "\(UUID().uuidString).roomlog.test"
+        let hostB = "\(UUID().uuidString).roomlog.test"
         let tokenStore = InMemoryTokenStore(accessToken: "old-at", refreshToken: "old-rt")
         let refreshService = GatedRefreshService()
         let recorder = ExpirationRecorder()
         let sut = NetworkClient(
+            session: StubURLProtocol.makeSession(),
             tokenStore: tokenStore,
             refreshService: refreshService,
             onSessionExpired: { recorder.record() }
         )
 
-        let first = Task { try await sut.forceRefreshToken() }
-        await refreshService.waitUntilCalled()
-        let second = Task { try await sut.forceRefreshToken() }
-        // second가 진행 중인 갱신 Task에 합류할 시간을 준다
-        try await Task.sleep(for: .milliseconds(100))
+        StubURLProtocol.register(host: hostA, statusCode: 401, body: Data())
+        StubURLProtocol.register(host: hostB, statusCode: 401, body: Data())
+
+        let requestA = Task { try await sut.request(URLRequest(url: URL(string: "https://\(hostA)/a")!)) }
+        let requestB = Task { try await sut.request(URLRequest(url: URL(string: "https://\(hostB)/b")!)) }
+        await waitUntilSent(to: [hostA, hostB])
         refreshService.reject(TokenRefreshError.serverError(statusCode: 401))
 
-        await #expect(throws: NetworkError.self) { _ = try await first.value }
-        await #expect(throws: NetworkError.self) { _ = try await second.value }
+        await #expect(throws: NetworkError.self) { _ = try await requestA.value }
+        await #expect(throws: NetworkError.self) { _ = try await requestB.value }
         #expect(refreshService.refreshCallCount == 1)
         #expect(tokenStore.clearCallCount == 1)
         #expect(recorder.count == 1)

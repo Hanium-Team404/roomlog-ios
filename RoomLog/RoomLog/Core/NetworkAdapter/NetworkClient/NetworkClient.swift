@@ -58,7 +58,7 @@ actor NetworkClient {
     
     /// 토큰 갱신을 요청한다. 진행 중인 갱신이 있으면 그 결과에 합류한다
     func forceRefreshToken() async throws -> TokenPair {
-        try await refreshToken()
+        try await refreshToken(rejectedToken: nil)
     }
     
     /// 로그아웃 처리를 수행
@@ -117,11 +117,7 @@ extension NetworkClient {
                 throw NetworkError.unauthorized
             }
 
-            // 응답을 기다리는 사이 다른 요청이 이미 갱신했다면 재발급 없이 새 토큰으로 재시도한다
-            let currentToken = await tokenStore.getAccessToken()
-            if currentToken == nil || currentToken == sentToken {
-                _ = try await refreshToken()
-            }
+            _ = try await refreshToken(rejectedToken: sentToken)
 
             return try await performRequest(urlRequest, bodyFile: bodyFile, retryCount: retryCount + 1, delegate: delegate)
         }
@@ -135,7 +131,8 @@ extension NetworkClient {
     }
     
     /// 토큰 갱신 수행
-    private func refreshToken() async throws -> TokenPair {
+    /// - Parameter rejectedToken: 401을 받은 요청이 보낸 토큰
+    private func refreshToken(rejectedToken: String?) async throws -> TokenPair {
         // 토큰 갱신 중인지 Task 확인
         if let existTask = refreshTask {
             // 기존 Task의 결과를 대기하여 반환
@@ -147,10 +144,21 @@ extension NetworkClient {
             // Task 완료 시 refreshTask를 nil로 초기화
             defer { refreshTask = nil }
             
+            let currentToken = await tokenStore.getAccessToken()
+            // 보낸 뒤 토큰이 지워졌다면 이미 끝난 세션의 요청이다. 만료 처리를 또 하면 새 로그인 토큰을 지울 수 있다
+            if rejectedToken != nil, currentToken == nil {
+                throw NetworkError.unauthorized
+            }
+
             // refreshToken 존재 확인
             guard let refreshToken = await tokenStore.getRefreshToken() else {
                 await expireSession()
                 throw NetworkError.unauthorized
+            }
+
+            // 응답을 기다리는 사이 다른 요청이 이미 갱신했다면 재발급하지 않는다
+            if let rejectedToken, let currentToken, currentToken != rejectedToken {
+                return TokenPair(accessToken: currentToken, refreshToken: refreshToken)
             }
 
             do {
