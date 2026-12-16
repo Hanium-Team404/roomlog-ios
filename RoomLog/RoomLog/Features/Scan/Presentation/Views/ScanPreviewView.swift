@@ -12,9 +12,11 @@ struct ScanPreviewView: View {
     let fileURL: URL
     let scanId: Int
     let houseId: Int
+    private let provider: HomeUseCaseProvider
+    private let processingManager: ScanProcessingManager
     private let fileCache: USDZFileCacheProtocol
 
-    @Environment(\.di) private var di
+    @Environment(PathStore.self) private var pathStore
     @State private var showSaveAlert: Bool = false
     @State private var showRescanAlert: Bool = false
     @State private var roomName: String = ""
@@ -27,6 +29,8 @@ struct ScanPreviewView: View {
             .appendingPathComponent("preview.usdz")
         self.scanId = 1
         self.houseId = 1
+        self.provider = MockHomeUseCaseProvider()
+        self.processingManager = ScanProcessingManager()
         self.fileCache = USDZFileCache.shared
     }
     #endif
@@ -35,24 +39,16 @@ struct ScanPreviewView: View {
         fileURL: URL,
         scanId: Int,
         houseId: Int,
+        provider: HomeUseCaseProvider,
+        processingManager: ScanProcessingManager,
         fileCache: USDZFileCacheProtocol = USDZFileCache.shared
     ) {
         self.fileURL = fileURL
         self.scanId = scanId
         self.houseId = houseId
+        self.provider = provider
+        self.processingManager = processingManager
         self.fileCache = fileCache
-    }
-
-    private var provider: HomeUseCaseProvider {
-        di.resolve(HomeUseCaseProvider.self)
-    }
-
-    private var processingManager: ScanProcessingManager {
-        di.resolve(ScanProcessingManager.self)
-    }
-
-    private var pathStore: PathStore {
-        di.resolve(PathStore.self)
     }
 
     var body: some View {

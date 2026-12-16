@@ -9,7 +9,7 @@ import SwiftUI
 import NukeUI
 
 struct ComparisonSelectView: View {
-    @Environment(\.di) var di
+    @Environment(PathStore.self) private var pathStore
     @State private var viewModel: ComparisonViewModel
     @State private var step: SelectionStep = .moveIn
     @State private var showToast = false
@@ -25,7 +25,6 @@ struct ComparisonSelectView: View {
     }
 
     var body: some View {
-        let pathStore = di.resolve(PathStore.self)
         VStack(spacing: 0) {
             stepIndicator
                 .padding(.vertical, 16)
@@ -274,5 +273,5 @@ struct ScanSelectionRow: View {
             )
         )
     }
-    .environment(\.di, DIContainer.configured())
+    .environment(PathStore())
 }

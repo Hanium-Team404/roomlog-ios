@@ -33,22 +33,21 @@ struct RoomListView: View {
 
     // MARK: - Properties
 
-    @Environment(\.di) private var di
+    @Environment(PathStore.self) private var pathStore
     @State private var viewModel: RoomListViewModel
     @State private var showProcessingStatus: Bool = false
+    private let processingManager: ScanProcessingManager
 
-    init(houseId: Int, houseName: String, provider: HomeUseCaseProvider) {
+    init(
+        houseId: Int,
+        houseName: String,
+        provider: HomeUseCaseProvider,
+        processingManager: ScanProcessingManager
+    ) {
         self._viewModel = .init(
             wrappedValue: RoomListViewModel(houseId: houseId, houseName: houseName, provider: provider)
         )
-    }
-
-    private var pathStore: PathStore {
-        di.resolve(PathStore.self)
-    }
-
-    private var processingManager: ScanProcessingManager {
-        di.resolve(ScanProcessingManager.self)
+        self.processingManager = processingManager
     }
 
     // MARK: - Body

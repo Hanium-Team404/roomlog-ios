@@ -8,30 +8,27 @@
 import SwiftUI
 
 struct SignUpView: View {
-    @Environment(\.di) var di: DIContainer
     @Environment(\.dismiss) var dismiss
-    @State private var viewModel: SignUpViewModel?
+    @State private var viewModel: SignUpViewModel
+
+    init(signUpUseCase: SignUpUseCaseProtocol) {
+        self._viewModel = .init(
+            wrappedValue: SignUpViewModel(signUpUseCase: signUpUseCase)
+        )
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 titleSection
-                if let viewModel {
-                    inputFields(viewModel)
-                    signUpButton(viewModel)
-                }
+                inputFields(viewModel)
+                signUpButton(viewModel)
             }
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollBounceBehavior(.basedOnSize)
-        .onAppear {
-            if viewModel == nil {
-                let provider = di.resolve(AuthUseCaseProvider.self)
-                viewModel = SignUpViewModel(signUpUseCase: provider.signUpUseCase)
-            }
-        }
-        .onChange(of: viewModel?.isSignUpCompleted) { _, newValue in
-            if newValue == true {
+        .onChange(of: viewModel.isSignUpCompleted) { _, newValue in
+            if newValue {
                 dismiss()
             }
         }

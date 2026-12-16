@@ -9,11 +9,16 @@ import SwiftUI
 import NukeUI
 
 struct ViewerView: View {
-    @Environment(\.di) var di
-    @State private var viewModel: ViewerViewModel?
+    @Environment(PathStore.self) private var pathStore
+    @State private var viewModel: ViewerViewModel
+
+    init(homeProvider: HomeUseCaseProvider, homeState: HomeState) {
+        self._viewModel = .init(
+            wrappedValue: ViewerViewModel(homeProvider: homeProvider, homeState: homeState)
+        )
+    }
 
     var body: some View {
-        let pathStore = di.resolve(PathStore.self)
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
@@ -41,14 +46,8 @@ struct ViewerView: View {
             pathStore.defectPath.append(.chatbot)
         }
         .onAppear {
-            if viewModel == nil {
-                viewModel = ViewerViewModel(
-                    homeProvider: di.resolve(HomeUseCaseProvider.self),
-                    homeState: di.resolve(HomeState.self)
-                )
-            }
             Task {
-                await viewModel?.refresh()
+                await viewModel.refresh()
             }
         }
     }
@@ -59,13 +58,13 @@ struct ViewerView: View {
 private extension ViewerView {
     var houseDropdown: some View {
         Menu {
-            ForEach(viewModel?.houses ?? []) { house in
+            ForEach(viewModel.houses) { house in
                 Button {
-                    Task { await viewModel?.selectHouse(house) }
+                    Task { await viewModel.selectHouse(house) }
                 } label: {
                     HStack {
                         Text(house.name)
-                        if viewModel?.selectedHouse?.id == house.id {
+                        if viewModel.selectedHouse?.id == house.id {
                             Image(systemName: "checkmark")
                         }
                     }
@@ -73,7 +72,7 @@ private extension ViewerView {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(viewModel?.selectedHouse != nil ? "\(viewModel!.selectedHouseDisplayName)" : "집 선택")
+                Text(viewModel.selectedHouseDisplayName)
                     .font(.medium, 16)
                     .lineLimit(1)
                     .frame(maxWidth: 80)
@@ -133,7 +132,7 @@ private extension ViewerView {
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                if let houseId = viewModel?.selectedHouse?.id {
+                if let houseId = viewModel.selectedHouse?.id {
                     pathStore.defectPath.append(.defect(.defectList(houseId: houseId)))
                 }
             }
@@ -185,7 +184,7 @@ private extension ViewerView {
                     .foregroundStyle(Color.neutral800)
                 Spacer()
                 Button {
-                    if let houseId = viewModel?.selectedHouse?.id {
+                    if let houseId = viewModel.selectedHouse?.id {
                         pathStore.defectPath.append(.defect(.defectList(houseId: houseId)))
                     }
                 } label: {
@@ -206,11 +205,11 @@ private extension ViewerView {
     @ViewBuilder
     func recentListCard(pathStore: PathStore) -> some View {
         // 기존 목록이 있어도 조회 실패를 알 수 있도록 목록과 별개로 표시한다
-        if let viewModel, !viewModel.isLoading, let errorMessage = viewModel.errorMessage {
+        if !viewModel.isLoading, let errorMessage = viewModel.errorMessage {
             errorView(message: errorMessage)
         }
 
-        if let viewModel, !viewModel.rooms.isEmpty {
+        if !viewModel.rooms.isEmpty {
             VStack(spacing: 16) {
                 ForEach(Array(viewModel.rooms.prefix(3).enumerated()), id: \.element.id) { index, room in
                     VStack(spacing: 16) {
@@ -226,7 +225,7 @@ private extension ViewerView {
             .padding(24)
             .background(.white, in: RoundedRectangle(cornerRadius: 20))
             .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 2)
-        } else if viewModel?.isLoading == true {
+        } else if viewModel.isLoading {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding()
@@ -240,7 +239,7 @@ private extension ViewerView {
                 .foregroundStyle(Color.blueGray500)
                 .multilineTextAlignment(.center)
             Button("다시 시도") {
-                Task { await viewModel?.refresh() }
+                Task { await viewModel.refresh() }
             }
             .font(.semibold, 14)
             .foregroundStyle(Color.mutedBlue)
@@ -302,7 +301,10 @@ private struct RecentRoomRow: View {
 
 #Preview {
     NavigationStack {
-        ViewerView()
+        ViewerView(
+            homeProvider: DIContainer.configured().resolve(HomeUseCaseProvider.self),
+            homeState: HomeState()
+        )
     }
-    .environment(\.di, DIContainer.configured())
+    .environment(PathStore())
 }

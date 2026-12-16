@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ComparisonResultView: View {
-    @Environment(\.di) var di
+    @Environment(PathStore.self) private var pathStore
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var viewModel: ComparisonResultViewModel
 
@@ -62,7 +62,6 @@ private extension ComparisonResultView {
 
 private extension ComparisonResultView {
     func completedContent(result: AnalysisResult) -> some View {
-        let pathStore = di.resolve(PathStore.self)
         let model = modelSection(defects: viewModel.currentDefects)
         let details = VStack(alignment: .leading, spacing: 20) {
             summarySection(result: result)
@@ -291,5 +290,5 @@ private struct SummaryStatView: View {
             provider: di.resolve(DefectUseCaseProvider.self)
         )
     }
-    .environment(\.di, di)
+    .environment(PathStore())
 }

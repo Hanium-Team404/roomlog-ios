@@ -9,7 +9,7 @@ import SwiftUI
 import NukeUI
 
 struct DefectListView: View {
-    @Environment(\.di) var di
+    @Environment(PathStore.self) private var pathStore
     @State private var viewModel: DefectListViewModel
 
     init(houseId: Int, homeProvider: HomeUseCaseProvider) {
@@ -31,7 +31,6 @@ struct DefectListView: View {
             } else if viewModel.items.isEmpty {
                 ContentUnavailableView("하자 점검 내역이 없습니다", systemImage: "magnifyingglass")
             } else {
-                let pathStore = di.resolve(PathStore.self)
                 List(viewModel.items, id: \.id) { item in
                     DefectListRow(
                         item: item,
@@ -122,5 +121,5 @@ private struct DefectListRow: View {
     NavigationStack {
         DefectListView(houseId: 1, homeProvider: DIContainer.configured().resolve(HomeUseCaseProvider.self))
     }
-    .environment(\.di, DIContainer.configured())
+    .environment(PathStore())
 }

@@ -8,22 +8,17 @@
 import SwiftUI
 
 struct HomeView: View {
-    @Environment(\.di) private var di
+    @Environment(PathStore.self) private var pathStore
     @State private var viewModel: HomeViewModel
-    @Namespace private var houseNamespace
+    private let homeState: HomeState
+    private let houseNamespace: Namespace.ID
 
-    init(provider: HomeUseCaseProvider) {
+    init(provider: HomeUseCaseProvider, homeState: HomeState, houseNamespace: Namespace.ID) {
         self._viewModel = .init(
             wrappedValue: HomeViewModel(provider: provider)
         )
-    }
-
-    private var pathStore: PathStore {
-        di.resolve(PathStore.self)
-    }
-
-    private var homeState: HomeState {
-        di.resolve(HomeState.self)
+        self.homeState = homeState
+        self.houseNamespace = houseNamespace
     }
 
     var body: some View {
@@ -35,14 +30,6 @@ struct HomeView: View {
         ) { house in
             homeState.selectedHouse = house
             pathStore.homePath.append(.home(.roomList(houseId: house.houseId, houseName: house.name)))
-        }
-        .navigationDestination(for: NavigationDestination.self) { dest in
-            if case .home(.roomList) = dest {
-                NavigationRoutingView(destination: dest)
-                    .navigationTransition(.zoom(sourceID: sourceID(for: dest), in: houseNamespace))
-            } else {
-                NavigationRoutingView(destination: dest)
-            }
         }
         .task {
             await viewModel.fetchHouses()
@@ -87,22 +74,16 @@ struct HomeView: View {
             }
         }
     }
-
-    private func sourceID(for destination: NavigationDestination) -> Int {
-        switch destination {
-        case .home(.roomList(let houseId, _)):
-            return houseId
-        default:
-            return 0
-        }
-    }
 }
 
 #Preview {
+    @Previewable @Namespace var houseNamespace
     NavigationStack {
         HomeView(
-            provider: DIContainer.configured().resolve(HomeUseCaseProvider.self)
+            provider: DIContainer.configured().resolve(HomeUseCaseProvider.self),
+            homeState: HomeState(),
+            houseNamespace: houseNamespace
         )
     }
-    .environment(\.di, .configured())
+    .environment(PathStore())
 }

@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct DefectView: View {
-    @Environment(\.di) var di
+    @Environment(PathStore.self) private var pathStore
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var viewModel: DefectViewModel
     @State private var cameraDirection: CameraDirection?
@@ -58,7 +58,6 @@ struct DefectView: View {
 
     @ViewBuilder
     private func content(report: DefectReport) -> some View {
-        let pathStore = di.resolve(PathStore.self)
         let details = VStack(alignment: .leading, spacing: 20) {
             summarySection(report: report)
             defectListSection(
@@ -108,7 +107,6 @@ struct DefectView: View {
 
     private var bottomButton: some View {
         BottomCTAButton {
-            let pathStore = di.resolve(PathStore.self)
             pathStore.defectPath.append(.defect(.repairHistory(roomId: viewModel.roomId)))
         } label: {
             Text("수리 내역 보기")
@@ -295,7 +293,7 @@ private struct SummaryStatView: View {
     NavigationStack {
         DefectView(roomId: 1, provider: di.resolve(DefectUseCaseProvider.self))
     }
-    .environment(\.di, di)
+    .environment(PathStore())
 }
 
 #Preview("하자 분석 완료") {
@@ -308,7 +306,7 @@ private struct SummaryStatView: View {
     NavigationStack {
         DefectView(viewModel: vm)
     }
-    .environment(\.di, di)
+    .environment(PathStore())
 }
 
 #Preview("Polling 상태") {
@@ -321,7 +319,7 @@ private struct SummaryStatView: View {
     NavigationStack {
         DefectView(viewModel: vm)
     }
-    .environment(\.di, di)
+    .environment(PathStore())
 }
 
 #Preview("실패 상태") {
@@ -334,6 +332,6 @@ private struct SummaryStatView: View {
     NavigationStack {
         DefectView(viewModel: vm)
     }
-    .environment(\.di, di)
+    .environment(PathStore())
 }
 #endif

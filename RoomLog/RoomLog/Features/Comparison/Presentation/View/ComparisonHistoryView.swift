@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct ComparisonHistoryView: View {
-    @Environment(\.di) var di
+    @Environment(PathStore.self) private var pathStore
     @State private var viewModel: ComparisonHistoryViewModel
 
     init(provider: ComparisonUseCaseProvider) {
@@ -18,7 +18,6 @@ struct ComparisonHistoryView: View {
     }
 
     var body: some View {
-        let pathStore = di.resolve(PathStore.self)
         VStack(spacing: 0) {
             if viewModel.isLoading {
                 Spacer()
@@ -194,5 +193,5 @@ private struct ComparisonHistoryCard: View {
             )
         )
     }
-    .environment(\.di, DIContainer.configured())
+    .environment(PathStore())
 }
