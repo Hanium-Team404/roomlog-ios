@@ -56,6 +56,16 @@ final class AppRouter {
         showMain()
     }
 
+    /// 세션 만료 시 로그인 화면으로 보낸다.
+    /// 같은 계정으로 다시 로그인하면 이어갈 수 있게 `logout()`과 달리 스캔 기록과 서버 스캔을 남긴다
+    func handleSessionExpiration() {
+        guard state == .main else { return }
+        // resetCache 전에 꺼내야 진행 중인 Task를 가진 캐시된 인스턴스가 멈춘다
+        container.resolve(ScanProcessingManager.self).suspend()
+        container.resetCache()
+        transition(to: .login)
+    }
+
     /// 취소 요청 응답을 기다리는 상한. 서버가 늦어도 토큰 삭제가 이 이상 밀리지 않는다
     private static let scanCancellationTimeout: Duration = .seconds(5)
 

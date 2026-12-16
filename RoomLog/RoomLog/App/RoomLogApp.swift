@@ -21,8 +21,10 @@ struct RoomLogApp: App {
     init() {
         SDKInitializer.InitSDK(appKey: Config.kakaoNativeAppKey)
         let container = DIContainer.configured()
+        let router = AppRouter(container: container)
+        container.onSessionExpired = { [weak router] in router?.handleSessionExpiration() }
         _container = State(initialValue: container)
-        _router = State(initialValue: AppRouter(container: container))
+        _router = State(initialValue: router)
 
         // 로그아웃 시 DI 캐시가 비워지므로 PathStore는 탭 시점에 꺼낸다
         let notificationDelegate = AppNotificationDelegate { houseId in

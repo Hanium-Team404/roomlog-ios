@@ -122,6 +122,21 @@ final class ScanProcessingManagerTests {
         #expect(mockRepo.cancelScanCallCount == 1)
     }
 
+    // MARK: - suspend
+
+    /// 세션 만료 경로 (#232) — cancel과 달리 기록·서버 스캔을 보존해 재로그인 복구가 가능해야 한다
+    @Test func suspend는_기록을_보존하고_작업만_멈춘다() {
+        mockRepo.getScanStatusResult = .success("PROCESSING")
+        sut.resumePolling(scanId: 7, houseId: 3)
+
+        sut.suspend()
+
+        #expect(sut.activeScan == nil)
+        #expect(sut.currentTask?.isCancelled == true)
+        #expect(store.restore() == .polling(scanId: 7, houseId: 3), "세션 만료가 스캔 기록을 지우면 안 됩니다")
+        #expect(mockRepo.cancelScanCallCount == 0, "세션 만료가 서버 스캔을 취소하면 안 됩니다")
+    }
+
     // MARK: - clear
 
     @Test func clear_호출시_상태가_초기화된다() {
