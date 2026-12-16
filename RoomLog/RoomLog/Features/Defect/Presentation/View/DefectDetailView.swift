@@ -311,6 +311,5 @@ private extension DefectDetailView.Content {
             provider: DefectUseCaseProviderImpl(defectRepository: MockDefectRepository())
         )
     }
-    .environment(\.di, DIContainer.configured())
 }
 #endif

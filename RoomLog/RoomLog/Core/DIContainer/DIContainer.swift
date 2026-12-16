@@ -64,9 +64,9 @@ extension DIContainer {
 
         // MARK: - Network
         container.register(NetworkClient.self) {
-            AuthSystemFactory.makeNetworkClient(
-                baseURL: URL(string: Config.baseURL)!,
+            NetworkClient(
                 tokenStore: container.resolve(TokenStore.self),
+                refreshService: TokenRefreshServiceImpl(baseURL: URL(string: Config.baseURL)!),
                 onSessionExpired: { container.onSessionExpired?() }
             )
         }

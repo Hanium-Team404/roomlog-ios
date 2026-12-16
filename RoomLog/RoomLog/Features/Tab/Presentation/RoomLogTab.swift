@@ -13,7 +13,8 @@ struct RoomLogTab: View {
     // MARK: - Property
     @State private var selectedTab: TabIdentifier = .home
     @State private var showViewerLockedToast: Bool = false
-    @Environment(\.di) var di
+    @Namespace private var houseNamespace
+    let container: DIContainer
 
     private enum TabIdentifier: Hashable {
         case home, viewer, profile
@@ -21,8 +22,8 @@ struct RoomLogTab: View {
 
     // MARK: - Body
     var body: some View {
-        let pathStore = di.resolve(PathStore.self)
-        let homeState = di.resolve(HomeState.self)
+        let pathStore = container.resolve(PathStore.self)
+        let homeState = container.resolve(HomeState.self)
 
         let tabSelection = Binding<TabIdentifier>(
             get: { selectedTab },
@@ -37,29 +38,45 @@ struct RoomLogTab: View {
         TabView(selection: tabSelection) {
             Tab("Home", systemImage: "house", value: .home) {
                 NavigationStack(path: Bindable(pathStore).homePath) {
-                    HomeView(provider: di.resolve(HomeUseCaseProvider.self))
+                    HomeView(
+                        provider: container.resolve(HomeUseCaseProvider.self),
+                        homeState: homeState,
+                        houseNamespace: houseNamespace
+                    )
+                    .navigationDestination(for: NavigationDestination.self) { dest in
+                        if case .home(.roomList(let houseId, _)) = dest {
+                            NavigationRoutingView(destination: dest, container: container)
+                                .navigationTransition(.zoom(sourceID: houseId, in: houseNamespace))
+                        } else {
+                            NavigationRoutingView(destination: dest, container: container)
+                        }
+                    }
                 }
             }
             Tab("Viewer", systemImage: "magnifyingglass", value: .viewer) {
                 NavigationStack(path: Bindable(pathStore).defectPath) {
-                    ViewerView()
-                        .navigationDestination(for: NavigationDestination.self) {
-                            NavigationRoutingView(destination: $0)
-                        }
+                    ViewerView(
+                        homeProvider: container.resolve(HomeUseCaseProvider.self),
+                        homeState: homeState
+                    )
+                    .navigationDestination(for: NavigationDestination.self) {
+                        NavigationRoutingView(destination: $0, container: container)
+                    }
                 }
             }
             Tab("Profile", systemImage: "person.fill", value: .profile) {
                 NavigationStack(path: Bindable(pathStore).mypagePath) {
-                    MyPageView(provider: di.resolve(MyPageUseCaseProvider.self))
+                    MyPageView(provider: container.resolve(MyPageUseCaseProvider.self))
                         .navigationDestination(for: NavigationDestination.self) {
-                            NavigationRoutingView(destination: $0)
+                            NavigationRoutingView(destination: $0, container: container)
                         }
                 }
             }
         }
+        .environment(pathStore)
         .task {
             // 메인 진입 시 매니저를 생성해 중단된 스캔 복구(configure → resumeRestoredWork)를 시작한다
-            _ = di.resolve(ScanProcessingManager.self)
+            _ = container.resolve(ScanProcessingManager.self)
             // 앱이 꺼진 상태에서 알림으로 열렸다면 복구를 시작한 뒤 요청된 화면으로 이동한다
             openRequestedScanStatus(pathStore: pathStore)
         }
@@ -114,5 +131,7 @@ struct RoomLogTab: View {
 }
 
 #Preview {
-    RoomLogTab()
+    let container = DIContainer.configured()
+    RoomLogTab(container: container)
+        .environment(AppRouter(container: container))
 }

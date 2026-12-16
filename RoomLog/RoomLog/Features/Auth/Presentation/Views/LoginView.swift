@@ -11,13 +11,16 @@ struct LoginView: View {
 
     @State private var viewModel: LoginViewModel
     @Environment(AppRouter.self) private var router
+    private let signUpUseCase: SignUpUseCaseProtocol
 
     init(
-        loginUseCase: LoginUseCaseProtocol
+        loginUseCase: LoginUseCaseProtocol,
+        signUpUseCase: SignUpUseCaseProtocol
     ) {
         self._viewModel = .init(
             wrappedValue: LoginViewModel(loginUseCase: loginUseCase)
         )
+        self.signUpUseCase = signUpUseCase
     }
 
     var body: some View {
@@ -104,7 +107,7 @@ private extension LoginView {
     // BottomCTAButton이 아래 여백(16)을 포함하므로 링크 쪽 위 여백은 두지 않는다
     var signUpLink: some View {
         NavigationLink {
-            SignUpView()
+            SignUpView(signUpUseCase: signUpUseCase)
         } label: {
             HStack(spacing: 4) {
                 Text("계정이 없으신가요?")

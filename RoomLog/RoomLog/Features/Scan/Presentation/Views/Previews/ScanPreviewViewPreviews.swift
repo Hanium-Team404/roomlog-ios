@@ -12,6 +12,7 @@ import SwiftUI
     NavigationStack {
         ScanPreviewView(preview: true)
     }
+    .environment(PathStore())
 }
 
 #endif

@@ -2,7 +2,6 @@ import SwiftUI
 import NukeUI
 
 struct RepairShopListView: View {
-    @Environment(\.di) var di
     @State private var viewModel: RepairShopListViewModel
 
     init(roomId: Int, defect: DefectReportDetail, provider: EstimateUseCaseProvider) {
@@ -325,5 +324,4 @@ private struct ShopMapCard: View {
     NavigationStack {
         RepairShopListView(roomId: 1, defect: mockDefect, provider: di.resolve(EstimateUseCaseProvider.self))
     }
-    .environment(\.di, di)
 }

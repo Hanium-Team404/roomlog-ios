@@ -53,8 +53,7 @@ RoomLog/RoomLog/
 │   └── NetworkAdapter/
 │       ├── Base/         — BaseTargetType, APIResponse, EmptyResult
 │       ├── NetworkClient/— NetworkClient(actor), TokenStore, TokenPair, DefaultAuthenticationPolicy
-│       ├── TokenRefreshService/ — TokenRefreshServiceImpl, MoyaNetworkAdapter
-│       └── Authdependencies.swift — AuthSystemFactory (NetworkClient 조립 팩토리)
+│       └── TokenRefreshService/ — TokenRefreshServiceImpl, MoyaNetworkAdapter
 ├── Features/
 │   ├── Auth/             — 인증 (이메일 로그인)
 │   ├── Chatbot/          — 앱 사용법 안내 챗봇
@@ -69,7 +68,6 @@ RoomLog/RoomLog/
 │   └── Viewer/           — 3D 뷰어
 ├── Resources/
 │   ├── Assets/           — 이미지, 컬러 에셋
-│   ├── EnvironmentKey/   — DIEnvironmentKey.swift
 │   └── Fonts/            — 커스텀 폰트
 └── Utilities/
     ├── FileCache/        — USDZFileCache (actor), USDZFileCacheProtocol (ViewModel 주입용)
@@ -85,8 +83,11 @@ Clean Architecture + MVVM 패턴을 따르며, 기능(Feature) 기반 폴더 구
 ### Dependency Injection
 
 `DIContainer` (`Core/DIContainer/`)는 `ObjectIdentifier`를 키로 사용하는 지연 생성 싱글톤 레지스트리입니다.
-SwiftUI 환경 변수 `\.di`를 통해 전달됩니다 (`Resources/EnvironmentKey/DIEnvironmentKey.swift` 정의).
-뷰에서는 `@Environment(\.di) var di`로 접근합니다.
+컨테이너에서 `resolve`하는 뷰는 조립 지점인 `RoomLogApp`, `RoomLogTab`, `NavigationRoutingView`뿐이며, 컨테이너는 생성자로 전달합니다.
+그 외 뷰는 컨테이너를 받지 않습니다.
+
+- `PathStore`: `RoomLogTab`이 주입하고, 뷰는 `@Environment(PathStore.self)`로 받습니다.
+- `*UseCaseProvider`, UseCase, `HomeState`, `ScanProcessingManager`: 뷰의 생성자로 받습니다.
 
 새로운 의존성 등록은 `DIContainer.configured()`에 추가합니다.
 유즈케이스 팩토리는 기능별 `*UseCaseProvider` 프로토콜(`HomeUseCaseProvider`, `DefectUseCaseProvider` 등)로 그룹화하며, 각 Feature의 `Presentation/Provider/`에 정의합니다.
@@ -111,7 +112,6 @@ Moya + 커스텀 `NetworkClient(actor)` 조합으로 구성됩니다.
 - **BaseTargetType**: Moya `TargetType`을 확장. `baseURL`은 `Config.baseURL`에서 읽고, 공통 헤더(`Content-Type: application/json`)를 설정합니다.
 - **APIResponse\<T\>**: 서버 공통 응답 래퍼. `unwrap()`으로 `isSuccess` 검사 후 결과 추출. 결과가 없는 경우 `EmptyResult` 사용.
 - **NetworkClient**: `async actor`로 구현. 401 발생 시 토큰 자동 갱신 후 재시도. 동시에 여러 요청이 갱신을 요청해도 하나의 `Task`로 직렬화.
-- **AuthSystemFactory**: `NetworkClient` 조립 팩토리. 기본 토큰 저장소로 `KeychainTokenStore` 사용.
 - **KeychainTokenStore**: `actor` 기반. `accessToken`, `refreshToken`을 Keychain에 저장 (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
 - **MoyaNetworkAdapter**: Moya `TargetType`을 `URLRequest`로 바꿔 `NetworkClient`로 보내는 어댑터(`MoyaProvider` 미사용). Scan 경로는 `requestDecoded`(typed throws)가 진입점.
 

@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct RepairHistoryView: View {
-    @Environment(\.di) var di
     @State private var viewModel: RepairHistoryViewModel
     @State private var selectedEstimate: Estimate?
     /// 수리 완료 저장에 성공했을 때만 켜진다. 시트가 열린 채로 목록 갱신 실패 알림을 띄우면
@@ -346,5 +345,4 @@ private struct RepairHistoryCard: View {
     NavigationStack {
         RepairHistoryView(roomId: 1, provider: di.resolve(EstimateUseCaseProvider.self))
     }
-    .environment(\.di, di)
 }

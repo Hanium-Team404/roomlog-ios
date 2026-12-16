@@ -38,7 +38,6 @@ struct RoomLogApp: App {
     var body: some Scene {
         WindowGroup {
             rootView
-                .environment(\.di, container)
                 .environment(router)
         }
     }
@@ -53,11 +52,13 @@ struct RoomLogApp: App {
                     checkSessionUseCase: CheckSessionUseCase { try await getUserUseCase.execute().id }
                 )
             case .login:
+                let provider = container.resolve(AuthUseCaseProvider.self)
                 LoginView(
-                    loginUseCase: container.resolve(AuthUseCaseProvider.self).loginUseCase
+                    loginUseCase: provider.loginUseCase,
+                    signUpUseCase: provider.signUpUseCase
                 )
             case .main:
-                RoomLogTab()
+                RoomLogTab(container: container)
             }
         }
         .animation(.easeOut(duration: 0.2), value: router.state)

@@ -105,7 +105,7 @@ LiDAR 기반 3D 스캔으로 입주 시점의 방을 기록하고, 퇴거 시 �
 
 - 모든 ViewModel과 공유 상태(`HomeState`, `ScanProcessingManager`)에 **`@Observable` 매크로** 적용
 - `DIContainer`는 `ObjectIdentifier` 기반으로 의존성을 지연 생성하고 컨테이너 내에서 인스턴스를 재사용하며, 전체·특정 타입의 캐시 무효화(`resetCache`)를 지원
-- SwiftUI `Environment(\.di)`로 컨테이너를 전파하고, View는 필요한 타입만 `resolve(_:)`로 꺼냄
+- 컨테이너 접근은 조립 지점(`RoomLogApp`, `RoomLogTab`, `NavigationRoutingView`)으로 한정하고, 그 외 View는 의존성을 생성자로, `PathStore`는 `@Environment(PathStore.self)`로 받음
 - `UseCaseProvider` 패턴으로 Feature별 UseCase 팩토리를 그룹화
 
 ### 5. USDZ 파일 캐시 & 비교 분석 ID 영속화
@@ -150,7 +150,7 @@ RoomLog/RoomLog/
 │   ├── NetworkAdapter/   — NetworkClient(actor), TokenStore, MoyaNetworkAdapter
 │   └── ScanProcessing/   — ScanProcessingManager, ScanArtifactStore, ScanProcessingState, ScanBackgroundContinuation, ScanCompletionNotifier
 ├── Features/             — Auth · Home · Scan · Viewer · Defect · Comparison · Estimate · Chatbot · MyPage · Splash · Tab
-├── Resources/            — Assets, Fonts, EnvironmentKey
+├── Resources/            — Assets, Fonts
 └── Utilities/            — FileCache(USDZFileCache, USDZFileCacheProtocol), Keychain, PreviewMocks
 ```
 

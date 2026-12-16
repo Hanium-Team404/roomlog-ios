@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct DefectAllListView: View {
-    @Environment(\.di) var di
+    @Environment(PathStore.self) private var pathStore
     let roomName: String
     let defects: [DefectReportDetail]
 
@@ -34,7 +34,6 @@ struct DefectAllListView: View {
     }
 
     var body: some View {
-        let pathStore = di.resolve(PathStore.self)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
@@ -94,6 +93,6 @@ struct DefectAllListView: View {
             defects: PreviewSampleData.defects
         )
     }
-    .environment(\.di, DIContainer.configured())
+    .environment(PathStore())
 }
 #endif

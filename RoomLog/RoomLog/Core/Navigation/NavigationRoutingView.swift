@@ -8,9 +8,10 @@
 import SwiftUI
 
 struct NavigationRoutingView: View {
-    @Environment(\.di) var di: DIContainer
+    @Environment(PathStore.self) private var pathStore
     
     let destination: NavigationDestination
+    let container: DIContainer
     
     var body: some View {
         switch destination {
@@ -23,7 +24,7 @@ struct NavigationRoutingView: View {
         case .myPage(let myPage):
             myPageView(myPage)
         case .chatbot:
-            ChatbotView(provider: di.resolve(ChatbotUseCaseProvider.self))
+            ChatbotView(provider: container.resolve(ChatbotUseCaseProvider.self))
                 .toolbarVisibility(.hidden, for: .tabBar)
         }
     }
@@ -36,33 +37,43 @@ private extension NavigationRoutingView {
     func authView(_ route: NavigationDestination.Auth) -> some View {
         switch route {
         case .signup:
-            SignUpView()
+            SignUpView(signUpUseCase: container.resolve(AuthUseCaseProvider.self).signUpUseCase)
         }
     }
     
     @ViewBuilder
     func homeView(_ route: NavigationDestination.Home) -> some View {
-        let provider = di.resolve(HomeUseCaseProvider.self)
+        let provider = container.resolve(HomeUseCaseProvider.self)
         switch route {
         case .roomList(let houseId, let houseName):
-            RoomListView(houseId: houseId, houseName: houseName, provider: provider)
+            RoomListView(
+                houseId: houseId,
+                houseName: houseName,
+                provider: provider,
+                processingManager: container.resolve(ScanProcessingManager.self)
+            )
         case .roomDetail(let roomId):
             RoomDetailView(
                 roomId: roomId,
                 provider: provider,
-                scanRepository: di.resolve(ScanRepositoryProtocol.self)
+                scanRepository: container.resolve(ScanRepositoryProtocol.self)
             )
         case .scan(let houseId):
-            let pathStore = di.resolve(PathStore.self)
             ScanView(
                 houseId: houseId,
-                processingManager: di.resolve(ScanProcessingManager.self),
+                processingManager: container.resolve(ScanProcessingManager.self),
                 onStartConversion: {
                     _ = pathStore.homePath.popLast()
                 }
             )
         case .scanPreview(let fileURL, let scanId, let houseId):
-            ScanPreviewView(fileURL: fileURL, scanId: scanId, houseId: houseId)
+            ScanPreviewView(
+                fileURL: fileURL,
+                scanId: scanId,
+                houseId: houseId,
+                provider: provider,
+                processingManager: container.resolve(ScanProcessingManager.self)
+            )
         case .houseList:
             HouseListView(provider: provider)
         }
@@ -72,33 +83,36 @@ private extension NavigationRoutingView {
     func defectView(_ route: NavigationDestination.Defect) -> some View {
         switch route {
         case .mainView:
-            ViewerView()
+            ViewerView(
+                homeProvider: container.resolve(HomeUseCaseProvider.self),
+                homeState: container.resolve(HomeState.self)
+            )
         case .defectList(let houseId):
-            DefectListView(houseId: houseId, homeProvider: di.resolve(HomeUseCaseProvider.self))
+            DefectListView(houseId: houseId, homeProvider: container.resolve(HomeUseCaseProvider.self))
         case .defectListMain(let roomId):
-            DefectView(roomId: roomId, provider: di.resolve(DefectUseCaseProvider.self))
+            DefectView(roomId: roomId, provider: container.resolve(DefectUseCaseProvider.self))
         case .defectAllList(let roomName, let defects):
             DefectAllListView(roomName: roomName, defects: defects)
         case .defectDetail(let defectId, let scrollsToSelfRepair):
             DefectDetailView(
                 defectId: defectId,
                 scrollsToSelfRepair: scrollsToSelfRepair,
-                provider: di.resolve(DefectUseCaseProvider.self)
+                provider: container.resolve(DefectUseCaseProvider.self)
             )
         case .repairShopList(let roomId, let defect):
-            RepairShopListView(roomId: roomId, defect: defect, provider: di.resolve(EstimateUseCaseProvider.self))
+            RepairShopListView(roomId: roomId, defect: defect, provider: container.resolve(EstimateUseCaseProvider.self))
         case .repairHistory(let roomId):
-            RepairHistoryView(roomId: roomId, provider: di.resolve(EstimateUseCaseProvider.self))
+            RepairHistoryView(roomId: roomId, provider: container.resolve(EstimateUseCaseProvider.self))
         case .comparisonHistory:
-            ComparisonHistoryView(provider: di.resolve(ComparisonUseCaseProvider.self))
+            ComparisonHistoryView(provider: container.resolve(ComparisonUseCaseProvider.self))
         case .comparisonSelect:
-            ComparisonSelectView(provider: di.resolve(ComparisonUseCaseProvider.self))
+            ComparisonSelectView(provider: container.resolve(ComparisonUseCaseProvider.self))
         case .comparisonResult(let moveInRoomId, let moveOutRoomId, let analysisID):
             ComparisonResultView(
                 moveInRoomId: moveInRoomId,
                 moveOutRoomId: moveOutRoomId,
                 analysisID: analysisID,
-                provider: di.resolve(DefectUseCaseProvider.self)
+                provider: container.resolve(DefectUseCaseProvider.self)
             )
         }
     }

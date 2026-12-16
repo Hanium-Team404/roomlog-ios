@@ -13,10 +13,11 @@ import SwiftUI
         RoomListView(
             houseId: 1,
             houseName: "미리보기 집",
-            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms)
+            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms),
+            processingManager: ScanProcessingManager()
         )
     }
-    .environment(\.di, .preview())
+    .environment(PathStore())
 }
 
 #Preview("빈 방 목록") {
@@ -24,10 +25,11 @@ import SwiftUI
         RoomListView(
             houseId: 1,
             houseName: "미리보기 집",
-            provider: MockHomeUseCaseProvider()
+            provider: MockHomeUseCaseProvider(),
+            processingManager: ScanProcessingManager()
         )
     }
-    .environment(\.di, .preview())
+    .environment(PathStore())
 }
 
 #Preview("스캔 처리 중") {
@@ -36,10 +38,11 @@ import SwiftUI
         RoomListView(
             houseId: 1,
             houseName: "미리보기 집",
-            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms)
+            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms),
+            processingManager: manager
         )
     }
-    .environment(\.di, .preview(processingManager: manager))
+    .environment(PathStore())
     .onAppear {
         manager.setActiveScan(.init(scanId: 1, houseId: 1, phase: .polling))
     }
@@ -52,10 +55,11 @@ import SwiftUI
         RoomListView(
             houseId: 1,
             houseName: "미리보기 집",
-            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms)
+            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms),
+            processingManager: manager
         )
     }
-    .environment(\.di, .preview(processingManager: manager))
+    .environment(PathStore())
     .onAppear {
         manager.setActiveScan(.init(scanId: 1, houseId: 1, phase: .completed(fileURL: tempURL)))
     }
@@ -67,10 +71,11 @@ import SwiftUI
         RoomListView(
             houseId: 1,
             houseName: "미리보기 집",
-            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms)
+            provider: MockHomeUseCaseProvider(rooms: PreviewSampleData.rooms),
+            processingManager: manager
         )
     }
-    .environment(\.di, .preview(processingManager: manager))
+    .environment(PathStore())
     .onAppear {
         manager.setActiveScan(.init(scanId: 1, houseId: 1, phase: .failed(.init(userMessage: "서버에서 스캔 처리에 실패했습니다", retrySource: nil))))
     }
