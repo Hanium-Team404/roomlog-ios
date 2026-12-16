@@ -130,6 +130,12 @@ final class ScanProcessingManager {
         reset()
     }
 
+    /// 기록·zip과 서버 스캔은 남기고 로컬 작업만 멈춘다. 다음 매니저가 `configure`에서 이어간다
+    func suspend() {
+        cancelProcessingTask()
+        activeScan = nil
+    }
+
     #if DEBUG
     /// 폴링 기록을 남기고 폴링 단계부터 시작 (재시작 복구 시뮬레이션)
     func resumePolling(scanId: Int, houseId: Int) {

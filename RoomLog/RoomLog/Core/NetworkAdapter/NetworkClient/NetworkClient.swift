@@ -17,6 +17,8 @@ actor NetworkClient {
     private let refreshService: TokenRefreshService
     /// 인증 정책 (요청별로 인증이 필요한지 판단)
     private let authPolicy: AuthenticationPolicy
+    /// 세션 만료(재발급 거부·refresh token 부재) 시 호출되는 콜백. 여러 번 불릴 수 있다
+    private let onSessionExpired: (@MainActor @Sendable () -> Void)?
     /// 401발생 시 최대 재시도 횟수
     private let maxRetryCount: Int
     /// 현재 진행 중인 토큰 갱신 Task
@@ -29,12 +31,14 @@ actor NetworkClient {
         tokenStore: TokenStore,
         refreshService: TokenRefreshService,
         authPolicy: AuthenticationPolicy = DefaultAuthenticationPolicy(),
+        onSessionExpired: (@MainActor @Sendable () -> Void)? = nil,
         maxRetryCount: Int = 1
     ) {
         self.session = session
         self.tokenStore = tokenStore
         self.refreshService = refreshService
         self.authPolicy = authPolicy
+        self.onSessionExpired = onSessionExpired
         self.maxRetryCount = maxRetryCount
     }
     
@@ -54,7 +58,7 @@ actor NetworkClient {
     
     /// 토큰 갱신을 요청한다. 진행 중인 갱신이 있으면 그 결과에 합류한다
     func forceRefreshToken() async throws -> TokenPair {
-        try await refreshToken()
+        try await refreshToken(rejectedToken: nil)
     }
     
     /// 로그아웃 처리를 수행
@@ -88,7 +92,8 @@ extension NetworkClient {
 
         // 인증 필요 여부 확인
         let requiresAuthentication = authPolicy.requireAuthentication(urlRequest)
-        if requiresAuthentication, let token = await tokenStore.getAccessToken() {
+        let sentToken = requiresAuthentication ? await tokenStore.getAccessToken() : nil
+        if let token = sentToken {
             authenticatedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -112,7 +117,7 @@ extension NetworkClient {
                 throw NetworkError.unauthorized
             }
 
-            _ = try await refreshToken()
+            _ = try await refreshToken(rejectedToken: sentToken)
 
             return try await performRequest(urlRequest, bodyFile: bodyFile, retryCount: retryCount + 1, delegate: delegate)
         }
@@ -126,7 +131,8 @@ extension NetworkClient {
     }
     
     /// 토큰 갱신 수행
-    private func refreshToken() async throws -> TokenPair {
+    /// - Parameter rejectedToken: 401을 받은 요청이 보낸 토큰
+    private func refreshToken(rejectedToken: String?) async throws -> TokenPair {
         // 토큰 갱신 중인지 Task 확인
         if let existTask = refreshTask {
             // 기존 Task의 결과를 대기하여 반환
@@ -138,26 +144,52 @@ extension NetworkClient {
             // Task 완료 시 refreshTask를 nil로 초기화
             defer { refreshTask = nil }
             
-            // refreshToken 존재 확인
-            guard let refreshToken = await tokenStore.getRefreshToken() else {
+            let currentToken = await tokenStore.getAccessToken()
+            // 보낸 뒤 토큰이 지워졌다면 이미 끝난 세션의 요청이다. 만료 처리를 또 하면 새 로그인 토큰을 지울 수 있다
+            if rejectedToken != nil, currentToken == nil {
                 throw NetworkError.unauthorized
             }
 
-            // Token 갱신 요청
-            let tokenPair = try await refreshService.refresh(refreshToken)
-            // 응답 대기 중 logout()으로 취소됐으면 저장하지 않는다 — 지운 토큰이 되살아나지 않도록
-            try Task.checkCancellation()
-            // 새 TokenPair 저장
-            try await tokenStore.save(
-                accessToken: tokenPair.accessToken,
-                refreshToken: tokenPair.refreshToken
-            )
+            // refreshToken 존재 확인
+            guard let refreshToken = await tokenStore.getRefreshToken() else {
+                await expireSession()
+                throw NetworkError.unauthorized
+            }
 
-            return tokenPair
+            // 응답을 기다리는 사이 다른 요청이 이미 갱신했다면 재발급하지 않는다
+            if let rejectedToken, let currentToken, currentToken != rejectedToken {
+                return TokenPair(accessToken: currentToken, refreshToken: refreshToken)
+            }
+
+            do {
+                // Token 갱신 요청
+                let tokenPair = try await refreshService.refresh(refreshToken)
+                // 응답 대기 중 logout()으로 취소됐으면 저장하지 않는다 — 지운 토큰이 되살아나지 않도록
+                try Task.checkCancellation()
+                // 새 TokenPair 저장
+                try await tokenStore.save(
+                    accessToken: tokenPair.accessToken,
+                    refreshToken: tokenPair.refreshToken
+                )
+
+                return tokenPair
+            } catch TokenRefreshError.serverError(statusCode: 401) {
+                // 서버가 refresh token을 거부한 401만 만료
+                // logout()과 경합해 취소됐다면 유저 주도 로그아웃이 정리 중이므로 만료 처리하지 않는다
+                try Task.checkCancellation()
+                await expireSession()
+                throw NetworkError.unauthorized
+            }
         }
         // refreshTask에 Task 저장 (다른 요청이 대기할 수 있도록)
         refreshTask = task
         return try await task.value
+    }
+
+    /// 토큰을 지우고 세션 만료를 알린다
+    private func expireSession() async {
+        try? await tokenStore.clear()
+        await onSessionExpired?()
     }
 }
 

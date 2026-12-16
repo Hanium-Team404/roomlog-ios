@@ -15,7 +15,8 @@ enum AuthSystemFactory {
     static func makeNetworkClient(
         baseURL: URL,
         session: URLSession = .shared,
-        tokenStore: TokenStore? = nil
+        tokenStore: TokenStore? = nil,
+        onSessionExpired: (@MainActor @Sendable () -> Void)? = nil
     ) -> NetworkClient {
         // 1. 토큰 저장소·갱신 서비스 준비
         let store = tokenStore ?? KeychainTokenStore()
@@ -26,7 +27,8 @@ enum AuthSystemFactory {
         return NetworkClient(
             session: session,
             tokenStore: store,
-            refreshService: refreshService
+            refreshService: refreshService,
+            onSessionExpired: onSessionExpired
         )
     }
 }

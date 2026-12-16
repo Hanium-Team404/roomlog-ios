@@ -15,6 +15,9 @@ final class DIContainer {
     private var factories: [ObjectIdentifier: Any] = [:]
     @ObservationIgnored
     private var cachedInstances: [ObjectIdentifier: Any] = [:]
+    /// 세션 만료 콜백. 캐시가 아니라서 `resetCache()` 후 새로 만든 NetworkClient에도 이어진다
+    @ObservationIgnored
+    var onSessionExpired: (() -> Void)?
     
     // MARK: - Registration
 
@@ -63,7 +66,8 @@ extension DIContainer {
         container.register(NetworkClient.self) {
             AuthSystemFactory.makeNetworkClient(
                 baseURL: URL(string: Config.baseURL)!,
-                tokenStore: container.resolve(TokenStore.self)
+                tokenStore: container.resolve(TokenStore.self),
+                onSessionExpired: { container.onSessionExpired?() }
             )
         }
 

@@ -45,6 +45,7 @@ final class AppRouter {
         if lastLoginStore.recordLogin(userId: userId) {
             discardPreviousAccountScan()
         }
+        resetSessionCache()
         showMain()
     }
 
@@ -54,6 +55,16 @@ final class AppRouter {
     func completeAutoLogin(userId: Int) {
         _ = lastLoginStore.recordLogin(userId: userId)
         showMain()
+    }
+
+    /// 세션 만료 시 로그인 화면으로 보낸다.
+    /// 같은 계정으로 다시 로그인하면 이어갈 수 있게 `logout()`과 달리 스캔 기록과 서버 스캔을 남긴다
+    func handleSessionExpiration() {
+        guard state == .main else { return }
+        container.resolve(ScanProcessingManager.self).suspend()
+        // 여기서 캐시를 비우면 사라지는 화면이 매니저를 새로 만들어, 토큰 없이 폴링하다 스캔 기록을 지운다.
+        // 캐시는 다음 로그인이 끝날 때 비운다
+        transition(to: .login)
     }
 
     /// 취소 요청 응답을 기다리는 상한. 서버가 늦어도 토큰 삭제가 이 이상 밀리지 않는다
@@ -107,6 +118,13 @@ final class AppRouter {
         ScanArtifactStore().clear()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         container.resolve(PathStore.self).scanStatusRequest = nil
+    }
+
+    /// 이전 세션의 인스턴스를 비운다. 로그인 화면에서 누른 완료 알림의 이동 요청은 새 세션으로 넘긴다
+    private func resetSessionCache() {
+        let scanStatusRequest = container.resolve(PathStore.self).scanStatusRequest
+        container.resetCache()
+        container.resolve(PathStore.self).scanStatusRequest = scanStatusRequest
     }
 
     private func transition(to newState: AppState) {
